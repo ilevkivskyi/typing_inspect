@@ -51,9 +51,10 @@ if NEW_TYPING:
     from typing_extensions import Final, Literal
     if sys.version_info[:3] >= (3, 9, 0):
         from typing import _SpecialGenericAlias
-        typingGenericAlias = (_GenericAlias, _SpecialGenericAlias, types.GenericAlias)
+        _typing_alias_types = (_GenericAlias, _SpecialGenericAlias)
+        typingGenericAlias = _typing_alias_types + (types.GenericAlias,)
     else:
-        typingGenericAlias = (_GenericAlias,)
+        _typing_alias_types = typingGenericAlias = (_GenericAlias,)
 else:
     from typing import (
         Callable, CallableMeta, Union, Tuple, TupleMeta, TypeVar, GenericMeta,
@@ -347,9 +348,10 @@ def get_last_origin(tp):
     return origin
 
 
-def get_origin(tp):
+def get_origin(tp, normalize=True):
     """Get the unsubscripted version of a type. Supports generic types, Union,
-    Callable, and Tuple. Returns None for unsupported types. Examples::
+    Callable, and Tuple. Returns None for unsupported types. Pass normalize=False
+    to preserve a named typing alias when inspecting its origin. Examples::
 
         get_origin(int) == None
         get_origin(ClassVar[int]) == None
@@ -357,6 +359,7 @@ def get_origin(tp):
         get_origin(Generic[T]) == Generic
         get_origin(Union[T, int]) == Union
         get_origin(List[Tuple[T, T]][int]) == list  # List prior to Python 3.7
+        get_origin(Iterable[int], normalize=False) == Iterable
     """
     if NEW_TYPING:
         if (
@@ -366,6 +369,10 @@ def get_origin(tp):
             # Unions explicitly.
             is_union_type(tp)
         ):
+            if not normalize and isinstance(tp, _typing_alias_types):
+                name = getattr(tp, '_name', None)
+                if name:
+                    return getattr(typing, name, tp.__origin__)
             return tp.__origin__ if tp.__origin__ is not ClassVar else None
         if tp is Generic:
             return Generic
