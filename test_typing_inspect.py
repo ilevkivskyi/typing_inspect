@@ -1,6 +1,7 @@
 import sys
 
 import typing
+import typing_extensions
 import pytest
 
 from typing_inspect import (
@@ -461,9 +462,45 @@ class GetUtilityTestCase(TestCase):
             # This would return (~T,) before Python 3.9.
             self.assertEqual(get_args(List), ())
 
+        if NEW_TYPING and hasattr(typing_extensions, 'ParamSpec'):
+            P_te = typing_extensions.ParamSpec('P_te')
+            self.assertEqual(get_args(Callable[P_te, int]), (P_te, int))
+
         if sys.version_info >= (3, 10):
+            import collections.abc
             self.assertEqual(get_args(int | str), (int, str))
             self.assertEqual(get_args((int | tuple[T, int])[str]), (int, tuple[str, int]))
+
+            P = typing.ParamSpec('P')
+            self.assertEqual(get_args(Callable[P, int]), (P, int))
+            self.assertEqual(get_args(collections.abc.Callable[P, int]), (P, int))
+            self.assertEqual(
+                get_args(Callable[typing.Concatenate[int, P], str]),
+                (typing.Concatenate[int, P], str),
+            )
+            self.assertEqual(
+                get_args(collections.abc.Callable[typing.Concatenate[int, P], str]),
+                (typing.Concatenate[int, P], str),
+            )
+            self.assertEqual(get_args(Callable[..., int]), (Ellipsis, int))
+            self.assertEqual(get_args(Callable[[int], int]), ([int], int))
+            self.assertEqual(get_args(Callable[P, T][[int, str], bool]), ([int, str], bool))
+            if hasattr(typing_extensions, 'ParamSpec'):
+                self.assertEqual(get_args(Callable[P, T][P_te, str]), (P_te, str))
+                if hasattr(typing_extensions, 'Concatenate'):
+                    self.assertEqual(
+                        get_args(Callable[typing_extensions.Concatenate[int, P_te], str]),
+                        (typing_extensions.Concatenate[int, P_te], str),
+                    )
+                    self.assertEqual(
+                        get_args(Callable[typing_extensions.Concatenate[int, ...], str]),
+                        (typing_extensions.Concatenate[int, ...], str),
+                    )
+        if sys.version_info >= (3, 11):
+            self.assertEqual(
+                get_args(Callable[typing.Concatenate[int, ...], str]),
+                (typing.Concatenate[int, ...], str),
+            )
 
     def test_bound(self):
         T = TypeVar('T')
