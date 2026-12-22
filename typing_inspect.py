@@ -516,6 +516,30 @@ def _eval_args(args):
     return tuple(res)
 
 
+_PARAM_SPECS = tuple(
+    ps for ps in (
+        getattr(typing, 'ParamSpec', None),
+        getattr(typing_extensions, 'ParamSpec', None),
+    )
+    if isinstance(ps, type)
+)
+_CONCATENATES = tuple(
+    c for c in (
+        getattr(typing, 'Concatenate', None),
+        getattr(typing_extensions, 'Concatenate', None),
+    )
+    if c is not None
+)
+
+
+def _is_param_expr(arg):
+    """Return True if arg is a ParamSpec or Concatenate[...] alias."""
+    return (
+        isinstance(arg, _PARAM_SPECS) or
+        (bool(_CONCATENATES) and getattr(arg, '__origin__', None) in _CONCATENATES)
+    )
+
+
 def get_args(tp, evaluate=None):
     """Get type arguments with all substitutions performed. For unions,
     basic simplifications used by Union constructor are performed.
@@ -542,7 +566,9 @@ def get_args(tp, evaluate=None):
         # Note special aliases on Python 3.9 don't have __args__.
         if isinstance(tp, typingGenericAlias) and hasattr(tp, '__args__'):
             res = tp.__args__
-            if get_origin(tp) is collections.abc.Callable and res[0] is not Ellipsis:
+            if (get_origin(tp) is collections.abc.Callable and
+                    res[0] is not Ellipsis and
+                    not (len(res) == 2 and _is_param_expr(res[0]))):
                 res = (list(res[:-1]), res[-1])
             return res
         if MaybeUnionType and isinstance(tp, MaybeUnionType):
